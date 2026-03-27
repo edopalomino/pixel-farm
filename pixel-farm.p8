@@ -3,14 +3,22 @@ version 41
 __lua__
 camera(0,0)
 
--- Define the player's position
-player = { x= 64, y= 64, sprite= 1, step = 0, state = 0, look = nil }
+-- estado principal
+player = { x=64, y=64, sprite=1, step=0, state=0, look=nil }
 farm = {}
+game = {
+	coins = 10,
+	seed_count = 2,
+	seed_price = 3
+}
 
-Selector =  {}
+tile_grass = 48
+tile_plowed = 35
+tile_seeded = 36
+
+Selector = {}
 Selector.__index = Selector
 
--- Una clase para crear un selector
 function Selector.new(x, y, sprite)
 	local self = setmetatable({}, Selector)
 	self.x = x
@@ -30,7 +38,7 @@ function set_selector(x, y, look)
 	local tile_y = flr((y + 4) / 8)
 	local new_x = tile_x
 	local new_y = tile_y
-	
+
 	if look == "right" then
 		new_x = tile_x + 1
 	elseif look == "left" then
@@ -40,58 +48,92 @@ function set_selector(x, y, look)
 	elseif look == "down" then
 		new_y = tile_y + 1
 	end
-	
+
 	if look != nil then
-		selector.x = new_x * 8 
+		selector.x = new_x * 8
 		selector.y = new_y * 8
 	end
-	-- Detexta si el tile es el numero 35
+
 	if btnp(4) then
-			-- Cambia el tile en la posiciれはn del selector
-			-- mset(new_x, new_y, 35)
-            if(mget(new_x, new_y) == 48) then
-                plow_farm(new_x, new_y, 35)
-            elseif(mget(new_x, new_y) == 35) then
-                plow_farm(new_x, new_y, 36)
-            end
-	end	
+		interact_farm(new_x, new_y)
+	end
+
+	if btnp(5) then
+		buy_seed()
+	end
 end
 
 function create_farm(pos_x, pos_y, tile_x, tile_y)
-    local farm = {}
-    for x = 0, tile_x do
-        for y = 0, tile_y do
-            add(farm, {x = pos_x + x, y = pos_y + y, sprite = 48})
-        end
-    end
-    return farm
+	local new_farm = {}
+	for x = 0, tile_x do
+		for y = 0, tile_y do
+			add(new_farm, {x = pos_x + x, y = pos_y + y, sprite = tile_grass})
+		end
+	end
+	return new_farm
 end
 
-function plow_farm(x, y, sprite)
-    for i = 1, #farm do
-        if farm[i].x == x and farm[i].y == y then
-            farm[i].sprite = sprite
-        end
-    end
+function get_farm_tile(x, y)
+	for i = 1, #farm do
+		if farm[i].x == x and farm[i].y == y then
+			return farm[i]
+		end
+	end
+	return nil
+end
+
+function set_farm_tile(x, y, sprite)
+	local tile = get_farm_tile(x, y)
+	if tile != nil then
+		tile.sprite = sprite
+	end
+end
+
+function interact_farm(x, y)
+	local tile = get_farm_tile(x, y)
+	if tile == nil then
+		return
+	end
+
+	if tile.sprite == tile_grass then
+		set_farm_tile(x, y, tile_plowed)
+	elseif tile.sprite == tile_plowed and game.seed_count > 0 then
+		set_farm_tile(x, y, tile_seeded)
+		game.seed_count -= 1
+	end
+end
+
+function buy_seed()
+	if game.coins >= game.seed_price then
+		game.coins -= game.seed_price
+		game.seed_count += 1
+	end
 end
 
 function draw_farm()
-    for i = 1, #farm do
-        mset(farm[i].x, farm[i].y, farm[i].sprite)
-    end
+	for i = 1, #farm do
+		mset(farm[i].x, farm[i].y, farm[i].sprite)
+	end
+end
+
+function draw_hud()
+	rectfill(0, 0, 127, 12, 1)
+	print("monedas:" .. game.coins, 2, 2, 7)
+	print("semillas:" .. game.seed_count, 52, 2, 7)
+	print("x comprar(" .. game.seed_price .. ")", 2, 7, 6)
 end
 
 function set_anim(opt)
-	if opt==0 then -- Izquierda
-		return flr(player.step / 10) % 2 == 0 and 16 or 17 
+	if opt==0 then
+		return flr(player.step / 10) % 2 == 0 and 16 or 17
 	end
-	if opt==1 then -- Derecha
+	if opt==1 then
 		return flr(player.step / 10) % 2 == 0 and 1 or 2
 	end
-	if opt==2 then -- Arriba
+	if opt==2 then
 		return flr(player.step / 10) % 2 == 0 and 3 or 4
 	end
-	if opt==3 then -- Abajo
+	if opt==3 then
 		return flr(player.step / 10) % 2 == 0 and 5 or 6
 	end
 	return flr(player.step / 10) % 2 == 0 and 1 or 2
@@ -102,45 +144,47 @@ function move_player()
 	local new_x = player.x
 	local new_y = player.y
 	player.sprite = set_anim(player.state)
-	if btn(0) then -- Izquierda
+
+	if btn(0) then
 		new_x -= 1
 		player.state = 0
 		player.look = "left"
-	elseif btn(1) then -- Derecha
-	   new_x += 1 
-	   player.state = 1
-	   player.look = "right"
-	elseif btn(2) then -- Arriba
-		new_y -= 1 
+	elseif btn(1) then
+		new_x += 1
+		player.state = 1
+		player.look = "right"
+	elseif btn(2) then
+		new_y -= 1
 		player.state = 2
 		player.look = "up"
-	elseif btn(3) then -- Abajo
-		new_y += 1 
+	elseif btn(3) then
+		new_y += 1
 		player.state = 3
 		player.look = "down"
 	end
+
 	player.x = new_x
 	player.y = new_y
 	set_selector(player.x, player.y, player.look)
 end
 
 function _init()
-    farm = create_farm(8, 8, 5, 5)
+	farm = create_farm(8, 8, 5, 5)
 end
 
 function _update()
- move_player()
+	move_player()
 end
 
 function _draw()
- cls()
- map(0,0)
- spr(player.sprite, player.x, player.y)
- draw_farm()
- selector:draw()
+	cls()
+	map(0, 0)
+	draw_farm()
+	spr(player.sprite, player.x, player.y)
+	selector:draw()
+	draw_hud()
 end
 
-	
 __gfx__
 00000000000000000000000000000000000000000000000000000000777007770000000000000000000000000000000000000000bbb2bbbbbbb2bbbb00111100
 0000000000022e0000022e000002e0000002e0000022e0000022e000700000070770077000000000000000000000000000004000bbb24bbbbbb24b9b01bbbb10
